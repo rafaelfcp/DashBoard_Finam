@@ -6,9 +6,9 @@
  *   para o app conseguir abrir sem rede.
  * - Supabase (dados, login) e brapi: NÃO passam pelo SW — sempre rede, nunca cache.
  * Para forçar atualização do shell, incremente VERSION. */
-const VERSION = 'ctrl-v1';
-const SHELL = ['./', './index.html', './css/ctrl-v2.css?v=1', './manifest.json',
-  './favicon-192.png', './favicon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
+const VERSION = 'ctrl-v2';
+const SHELL = ['./', './index.html', './css/ctrl-v2.css?v=1', './manifest.json?v=3', './logo.svg?v=3',
+  './favicon-192.png?v=3', './favicon-512.png?v=3', './icon-maskable-512.png?v=3', './apple-touch-icon.png?v=3'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const INDEX = new URL('./index.html', self.registration.scope).href;
 
