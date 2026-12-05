@@ -3223,7 +3223,7 @@ html.is-mobile .sidebar.open{
       <button id="novo-tab-btn-manual" class="novo-tab-btn novo-tab-active" onclick="novoTab('manual')"
         style="padding:10px 4px;background:none;border:none;border-bottom:2px solid transparent;color:var(--tx);font-size:13px;font-weight:700;cursor:pointer">➕ Incluir manual</button>
       <button id="novo-tab-btn-c6" class="novo-tab-btn" onclick="novoTab('c6')"
-        style="padding:10px 4px;background:none;border:none;border-bottom:2px solid transparent;color:var(--tx2);font-size:13px;font-weight:700;cursor:pointer">💳 Importar fatura C6</button>
+        style="padding:10px 4px;background:none;border:none;border-bottom:2px solid transparent;color:var(--tx2);font-size:13px;font-weight:700;cursor:pointer">💳 Importar fatura</button>
     </div>
     <style>
       .novo-tab-active{color:var(--blue) !important;border-bottom-color:var(--blue) !important}
@@ -3387,8 +3387,16 @@ html.is-mobile .sidebar.open{
     <!-- Importar fatura C6 -->
     <div id="novo-tab-c6" style="display:none">
       <div class="card" style="margin-bottom:16px">
-        <div class="card-title">Importar fatura do cartão C6</div>
-        <div style="font-size:12px;color:var(--tx2);margin-bottom:14px">Envie o arquivo .xls/.xlsx exportado da fatura. Se estiver protegido por senha, ela é usada só no seu navegador para decriptar — nada é enviado a nenhum servidor.</div>
+        <div class="card-title">Importar fatura de cartão</div>
+        <div style="font-size:12px;color:var(--tx2);margin-bottom:14px">Envie o arquivo .xls/.xlsx exportado da fatura. Se estiver protegido por senha, ela é usada só no seu navegador para decriptar — nada é enviado a nenhum servidor. Cada linha é confrontada com os lançamentos já gravados para evitar duplicidade.</div>
+
+        <div style="margin-bottom:14px">
+          <label style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);display:block;margin-bottom:6px">Cartão / layout da fatura *</label>
+          <select id="imp-layout" onchange="onImpLayout()" style="width:100%;background:var(--bg3);border:1px solid var(--bd2);color:var(--tx);border-radius:var(--rs);padding:9px 12px;font-size:13px;outline:none">
+            <option value="c6">C6 Bank — C.C Master C6</option>
+            <option value="master">Itaú Personnalité Mastercard — C.Credito Master</option>
+          </select>
+        </div>
 
         <div style="margin-bottom:14px">
           <label style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);display:block;margin-bottom:6px">Arquivo da fatura *</label>
@@ -3418,6 +3426,21 @@ html.is-mobile .sidebar.open{
             <label style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);display:block;margin-bottom:6px">Ano de vencimento *</label>
             <input type="number" id="c6-ano" min="2020" max="2100" step="1"
               style="width:100%;background:var(--bg3);border:1px solid var(--bd2);color:var(--tx);border-radius:var(--rs);padding:9px 12px;font-size:13px;outline:none">
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
+          <div id="imp-data-wrap" style="display:none">
+            <label style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);display:block;margin-bottom:6px">Data do lançamento</label>
+            <select id="imp-data-modo" style="width:100%;background:var(--bg3);border:1px solid var(--bd2);color:var(--tx);border-radius:var(--rs);padding:9px 12px;font-size:13px;outline:none">
+              <option value="vencimento">Vencimento da fatura</option>
+              <option value="compra">Data da compra</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:flex-end">
+            <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--tx2);cursor:pointer;padding-bottom:10px">
+              <input type="checkbox" id="imp-gerar-futuras" onchange="c6RecalcTotal()"> Gerar parcelas futuras das compras parceladas novas
+            </label>
           </div>
         </div>
 
@@ -4260,7 +4283,7 @@ function processFile(file){
 // não protegidos. Decriptação é feita 100% no navegador, sem enviar o
 // arquivo/senha para nenhum servidor.
 
-const C6_STATE = { arrayBuffer: null, senhaNecessaria: false, itensPendentes: null, resumoPendente: null };
+const C6_STATE = { arrayBuffer: null, senhaNecessaria: false, itensPendentes: null, resumoPendente: null, layout: 'c6', meta: null };
 
 // ── RC4 puro (KSA + PRGA), sem dependências externas ──
 function _c6Rc4KeystreamGen(key){
@@ -4530,6 +4553,7 @@ function novoTab(tab){
     bManual.classList.remove('novo-tab-active'); bC6.classList.add('novo-tab-active');
     const anoEl = document.getElementById('c6-ano');
     if(anoEl && !anoEl.value){
+      onImpLayout();
       const {mes,ano} = c6AdivinharMesAno('', '');
       document.getElementById('c6-mes').value = mes;
       anoEl.value = ano;
@@ -4551,7 +4575,8 @@ function c6Feedback(msg, tipo){
 }
 
 function resetImportC6(){
-  C6_STATE.arrayBuffer=null; C6_STATE.senhaNecessaria=false; C6_STATE.itensPendentes=null;
+  C6_STATE.arrayBuffer=null; C6_STATE.senhaNecessaria=false; C6_STATE.itensPendentes=null; C6_STATE.meta=null;
+  const cfR=document.getElementById('imp-gerar-futuras'); if(cfR) cfR.checked = impLayoutAtual().futurasPadrao;
   const fi=document.getElementById('c6-file-input'); if(fi) fi.value='';
   const sn=document.getElementById('c6-senha'); if(sn) sn.value='';
   const sw=document.getElementById('c6-senha-wrap'); if(sw) sw.style.display='none';
@@ -4599,6 +4624,235 @@ function onC6FileSelected(file){
 
 const C6_CATEGORIAS_LISTA = ['Alimentação','Compras','Doações & Presentes','Educação','Giovanna','Investimentos','Lazer','Moradia','Outras Despesas','Receitas','Saúde & Beleza','Serviços Financeiros','Transporte','Vestuário'];
 
+// ══ IMPORTAÇÃO MULTI-CARTÃO (C6 + Itaú Master) com confronto anti-duplicidade ══
+// Layout escolhido no listbox #imp-layout. Cada layout define forma de pagamento,
+// origem gravada e o default de "gerar parcelas futuras" (ON nos dois: replica o
+// lançamento manual parcelado — parcelas k+1..N, uma por mês, pago='Não').
+const IMP_LAYOUTS = {
+  c6:     { id:'c6',     nome:'C6',             forma:'C.C Master C6',    origem:'fatura_c6',     futurasPadrao:true  },
+  master: { id:'master', nome:'Itaú Mastercard', forma:'C.Credito Master', origem:'fatura_master', futurasPadrao:true  }
+};
+function impLayoutAtual(){
+  const el = document.getElementById('imp-layout');
+  return IMP_LAYOUTS[(el && el.value) || 'c6'] || IMP_LAYOUTS.c6;
+}
+function onImpLayout(){
+  const lay = impLayoutAtual();
+  const dw = document.getElementById('imp-data-wrap'); if(dw) dw.style.display = lay.id==='master' ? '' : 'none';
+  const cf = document.getElementById('imp-gerar-futuras'); if(cf) cf.checked = lay.futurasPadrao;
+  const tw = document.getElementById('c6-tabela-wrap'); if(tw){ tw.style.display='none'; tw.innerHTML=''; }
+  C6_STATE.itensPendentes = null;
+}
+
+// Tolerância de valor para casar parcela: rateio do banco difere em centavos
+// (ex: Codarin 290,39 no sistema × 290,38 na fatura; Gabi 234,78 × 234,70).
+const _IMP_TOL = v => Math.max(1, Math.abs(v)*0.01);
+const _impNear = (a,b) => Math.abs(a-b) <= _IMP_TOL(Math.max(Math.abs(a),Math.abs(b)));
+
+// Mesmo critério do parseParc da página Cartão: prioriza "(N/T)" no fim, senão o último N/T.
+function impParseParcDesc(d){
+  const s = d||'';
+  const fim = /\((\d{1,3})\/(\d{1,3})\)\s*$/.exec(s);
+  if(fim) return [parseInt(fim[1],10), parseInt(fim[2],10)];
+  const todas = [...s.matchAll(/(\d{1,3})\/(\d{1,3})/g)];
+  if(!todas.length) return null;
+  const u = todas[todas.length-1];
+  const k = parseInt(u[1],10), n = parseInt(u[2],10);
+  return (k>=1 && n>=2 && k<=n && n<=48) ? [k,n] : null;
+}
+const _IMP_STOP = new Set(['conta','compra','compras','pagamento','loja','lojas','comercio','servicos','ltda','paulo','jundiai','osasco','barueri','campinas','francisco','internacional','parcela','mercado','agencia','auto','center','express','store']);
+function impNormTxt(s){
+  return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
+    .replace(/\(?\d{1,3}\/\d{1,3}\)?/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+}
+function impTokens(s){ return impNormTxt(s).split(' ').filter(t=>t.length>=4 && !/^\d+$/.test(t) && !_IMP_STOP.has(t)); }
+// Casa se o token menor é prefixo do maior, tem ≥4 letras e cobre ≥50% dele
+// ("vivo"↔"vivosao" ok; "merca"↔"mercadolivre" e "mercadinho"↔"mercadolivre" não).
+function impTokMatch(a,b){
+  const [c,l] = a.length<=b.length ? [a,b] : [b,a];
+  return c.length>=4 && l.startsWith(c) && c.length/l.length>=0.5;
+}
+function impDescSimilar(a,b){ const ta=impTokens(a), tb=impTokens(b); return ta.some(x=>tb.some(y=>impTokMatch(x,y))); }
+
+// ── Sugestão de categoria: 1º histórico do próprio usuário, 2º regras, 3º padrão ──
+// O histórico ganha das regras de propósito: ex. "Carrefour Pst" no Master é posto (Combustível),
+// não supermercado — e isso só o histórico sabe.
+const _IMP_REGRAS = [
+  [/\biof\b/, 'Serviços Financeiros','IOF'],
+  [/tagitau|sem ?parar|connect ?car|conectcar/, 'Transporte','Sem Parar / Connect Car'],
+  [/posto|combust|shell|ipiranga|petrobras/, 'Transporte','Combustível'],
+  [/\buber|\b99app|\b99 ?pop/, 'Transporte','Taxi / Uber'],
+  [/porto seguro|seguro auto/, 'Transporte','Seguro Auto'],
+  [/estaciona|park/, 'Transporte','ESTACIONAMENTO'],
+  [/ifood|ifd\b|restaurante|hashi|lanch|pizz|burger|churrasc/, 'Alimentação','Restaurante'],
+  [/supermercad|carrefour|assai|atacad|pao de acucar|hortifruti/, 'Alimentação','Supermercado'],
+  [/padaria|panific/, 'Alimentação','Padaria'],
+  [/drogasil|droga|farmac|raia|pacheco/, 'Saúde & Beleza','Farmacia'],
+  [/netflix|spotify|disney|prime ?video|hbo|max\.com|youtube|globoplay/, 'Lazer','Streaming (Netflix / Amazon / Disney)'],
+  [/ticketmaster|ingresso|eventim|sympla/, 'Lazer','Cinema / Teatro / Shows'],
+  [/azul linhas|latam|gol linhas|decolar|booking|hotel|airbnb/, 'Lazer','Viagens / Férias'],
+  [/\bvivo|\bclaro\b|\btim\b|net servicos/, 'Moradia','Internet / TV a cabo'],
+  [/leroy|telhanorte|c&c|hidraulica|eletrica|material de constru/, 'Moradia','Manutenção / Reforma da casa'],
+  [/anthropic|claude|openai|google ?one|apple\.com|microsoft|informatica/, 'Compras','Informatica'],
+  [/mercadoli|mercado\*|shopee|amazon|aliexpress|magalu/, 'Compras','Outras Compras'],
+];
+function impSubcatValida(cat, sub){
+  const lista = (SUBCATS[cat]||[]).map(s=>s.trim());
+  if(!lista.length || lista.includes(sub)) return sub;
+  return lista.find(s=>/^outr/i.test(s)) || lista[0];
+}
+function impMontarHistorico(){
+  // mais recentes primeiro → a escolha atual do usuário vence classificações antigas
+  return DB.lancamentos
+    .filter(l=>l.cat && l.cat!=='Receitas' && l.desc && !/\biof\b/i.test(l.desc))
+    .map(l=>({ tok: impTokens(l.desc)[0], cat:l.cat, subcat:l.subcat, mk: mkOf(l.mes,l.ano)||'' }))
+    .filter(h=>h.tok)
+    .sort((a,b)=>b.mk.localeCompare(a.mk));
+}
+function impSugerirCategoria(desc, hist){
+  const n = impNormTxt(desc) + ' ' + String(desc||'').toLowerCase();
+  // regras "fortes" (IOF, tag de pedágio) antes do histórico: são inequívocas
+  for(const [re,cat,sub] of _IMP_REGRAS.slice(0,2)){ if(re.test(n)) return { cat, subcat: impSubcatValida(cat,sub), fonte:'regra' }; }
+  // histórico: só o 1º token significativo (nome do estabelecimento) — tokens seguintes são cidade/ruído
+  const t = impTokens(desc)[0];
+  const h = t ? hist.find(x=>impTokMatch(x.tok,t)) : null;
+  if(h) return { cat:h.cat, subcat:h.subcat||'Outros', fonte:'histórico' };
+  for(const [re,cat,sub] of _IMP_REGRAS){ if(re.test(n)) return { cat, subcat: impSubcatValida(cat,sub), fonte:'regra' }; }
+  return { cat:'Outras Despesas', subcat:'Outras', fonte:'padrão' };
+}
+
+// ── Parser do layout Itaú Personnalité Mastercard (.xlsx "Fatura Fechada") ──
+// Cabeçalho: Data | Lançamento | Parcelamento | Valor | (cotação) | Titularidade | ...
+// Antes do cabeçalho: bloco "Cartão | Valor | Vencimento" com o total e o vencimento.
+// Fim dos itens: linha "Subtotal".
+function impEhLayoutMaster(rows){
+  return rows.slice(0,40).some(r=>{
+    const t=(r||[]).map(c=>String(c||'').trim().toLowerCase());
+    return t.includes('data') && (t.includes('lançamento')||t.includes('lancamento')) && t.some(c=>c.startsWith('parcelamento'));
+  });
+}
+function impLimparDescMaster(s){
+  let d = String(s||'').replace(/\s+/g,' ').replace(/\.{3}/g,'').trim();
+  d = d.replace(/(bra|usa)$/i,'').trim();   // país colado no fim do nome do estabelecimento
+  return d || '(sem descrição)';
+}
+function impParseMaster(rows){
+  let hIdx=-1;
+  for(let i=0;i<Math.min(rows.length,40);i++){
+    const t=(rows[i]||[]).map(c=>String(c||'').trim().toLowerCase());
+    if(t.includes('data') && (t.includes('lançamento')||t.includes('lancamento')) && t.includes('valor')){ hIdx=i; break; }
+  }
+  if(hIdx<0) return { erro:'Não encontrei o cabeçalho "Data | Lançamento | Valor" da fatura Master.' };
+  const hdr = rows[hIdx].map(c=>String(c||'').trim().toLowerCase());
+  const iData = hdr.indexOf('data');
+  const iDesc = hdr.findIndex(c=>c==='lançamento'||c==='lancamento');
+  const iParc = hdr.findIndex(c=>c.startsWith('parcel'));
+  const iValor = hdr.indexOf('valor');
+
+  let venc=null, totalFatura=null;
+  for(let i=0;i<hIdx;i++){
+    const r=rows[i]||[], prox=rows[i+1]||[];
+    r.forEach((c,j)=>{
+      const t=String(c||'').trim().toLowerCase();
+      if(t==='vencimento' && prox[j]!=null) venc = c6ParseData(prox[j]) || venc;
+      if(t==='valor' && prox[j]!=null && !isNaN(c6ParseValor(prox[j]))) totalFatura = c6ParseValor(prox[j]);
+    });
+  }
+
+  const linhas=[]; let subtotal=null, ignorados=0;
+  for(let r=hIdx+1;r<rows.length;r++){
+    const row=rows[r]; if(!row) continue;
+    if(row.some(c=>String(c||'').trim().toLowerCase().startsWith('subtotal'))){ subtotal = c6ParseValor(row[iValor]); break; }
+    const dataCompra = c6ParseData(row[iData]);
+    if(!dataCompra) continue;                       // linhas de texto/rodapé
+    const valor = c6ParseValor(row[iValor]);
+    if(isNaN(valor) || valor<=0){ ignorados++; continue; }   // estornos/créditos: fora, igual ao C6
+    const pm = /parcela\s+(\d+)\s+de\s+(\d+)/i.exec(String(iParc>=0 ? row[iParc]||'' : ''));
+    linhas.push({ dataCompra, descRaw: row[iDesc], parc: pm ? [parseInt(pm[1],10), parseInt(pm[2],10)] : null, valor: Math.round(valor*100)/100 });
+  }
+  return { linhas, venc, totalFatura, subtotal, ignorados };
+}
+
+// ── Confronto com o que já está gravado (mesma forma de pagamento) ──
+// Casamento 1-para-1: um lançamento existente só "absorve" uma linha da fatura
+// (duas cobranças idênticas no mesmo dia continuam sendo duas).
+// Passes em ordem de confiança:
+//   1. parcela k/N igual + valor ≈ no mesmo mês               → 'dup'
+//   2. à vista: valor exato (±0,01) + descrição semelhante     → 'dup'
+//   3. parcela com mesmo N e valor ≈ mas k divergente          → 'susp' (numeração errada no sistema)
+//   4. parcela k/N igual + valor ≈ no mês vizinho              → 'susp' (mês de referência trocado)
+//   5. à vista: valor exato com descrição diferente            → 'susp'
+// 'dup' e 'susp' entram desmarcados; o usuário decide pelo checkbox.
+function impConfrontar(itens, forma){
+  const porMk = {};
+  DB.lancamentos.forEach(l=>{
+    if(l.forma!==forma) return;
+    const mk = mkOf(l.mes,l.ano); if(!mk) return;
+    (porMk[mk] = porMk[mk] || []).push({ l, parc: impParseParcDesc(l.desc) });
+  });
+  const usados = new Set();
+  const livres = mk => (porMk[mk]||[]).filter(x=>!usados.has(x.l));
+  itens.forEach(it=>{
+    if(!it._parc) it._parc = impParseParcDesc(it.desc);
+    it._status='novo'; it._match=null; it._motivo=''; it._incluir=true;
+  });
+  const marca = (it, x, status, motivo)=>{ usados.add(x.l); it._status=status; it._match=x.l; it._motivo=motivo; it._incluir=false; };
+  const pend = () => itens.filter(it=>it._status==='novo');
+  const mkI = it => mkOf(it.mes,it.ano);
+
+  pend().filter(it=>it._parc).forEach(it=>{
+    const x = livres(mkI(it)).find(x=>x.parc && x.parc[0]===it._parc[0] && x.parc[1]===it._parc[1] && _impNear(x.l.valor,it.valor));
+    if(x) marca(it,x,'dup','mesma parcela e valor');
+  });
+  pend().filter(it=>!it._parc).forEach(it=>{
+    const x = livres(mkI(it)).find(x=>!x.parc && Math.abs(x.l.valor-it.valor)<=0.01 && impDescSimilar(x.l.desc,it.desc));
+    if(x) marca(it,x,'dup','mesmo valor e descrição');
+  });
+  pend().filter(it=>it._parc).forEach(it=>{
+    const x = livres(mkI(it)).find(x=>x.parc && x.parc[1]===it._parc[1] && x.parc[0]!==it._parc[0] && _impNear(x.l.valor,it.valor));
+    if(x) marca(it,x,'susp',`mesmo valor e total de parcelas, mas numeração diferente (sistema ${x.parc[0]}/${x.parc[1]} × fatura ${it._parc[0]}/${it._parc[1]})`);
+  });
+  pend().filter(it=>it._parc).forEach(it=>{
+    for(const d of [-1,1]){
+      const mkV = mkAdd(mkI(it), d);
+      const x = livres(mkV).find(x=>x.parc && x.parc[0]===it._parc[0] && x.parc[1]===it._parc[1] && _impNear(x.l.valor,it.valor));
+      if(x){ marca(it,x,'susp',`mesma parcela já lançada em ${mkLabel(mkV)}`); break; }
+    }
+  });
+  pend().filter(it=>!it._parc).forEach(it=>{
+    const x = livres(mkI(it)).find(x=>!x.parc && Math.abs(x.l.valor-it.valor)<=0.01);
+    if(x) marca(it,x,'susp','mesmo valor, descrição diferente');
+  });
+
+  // Lançamentos do mês da fatura (mesmo cartão) que nenhuma linha absorveu → conferência
+  const mks = [...new Set(itens.map(mkI))];
+  const naoEncontrados = mks.flatMap(mk=>livres(mk).map(x=>x.l));
+  return { naoEncontrados };
+}
+
+// ── Parcelas futuras das compras parceladas NOVAS (k < N), também confrontadas ──
+function impParcelasFuturas(itens){
+  const usados = new Set();
+  const out = []; let jaExistem = 0;
+  itens.filter(it=>!it._removido && it._incluir && it._status==='novo' && it._parc && it._parc[0]<it._parc[1]).forEach(it=>{
+    const [k,N] = it._parc;
+    const base = mkOf(it.mes,it.ano);
+    const descBase = String(it.desc||'').replace(/\s*\(\d{1,3}\/\d{1,3}\)\s*$/,'');
+    const dia = it.data ? parseInt(it.data.slice(8,10),10) : 1;
+    for(let j=k+1;j<=N;j++){
+      const mk = mkAdd(base, j-k), p = mkParse(mk);
+      const existente = DB.lancamentos.find(l=>!usados.has(l) && l.forma===it.forma && mkOf(l.mes,l.ano)===mk
+        && (pp=>pp && pp[0]===j && pp[1]===N)(impParseParcDesc(l.desc)) && _impNear(l.valor,it.valor));
+      if(existente){ usados.add(existente); jaExistem++; continue; }
+      const ultimo = new Date(p.ano, p.idx+1, 0).getDate();
+      const data = `${p.ano}-${String(p.idx+1).padStart(2,'0')}-${String(Math.min(dia,ultimo)).padStart(2,'0')}`;
+      out.push({ mes:p.mes, ano:p.ano, data, cat:it.cat, subcat:it.subcat, desc:`${descBase} (${j}/${N})`,
+        forma:it.forma, valor:it.valor, pago:'Não', origem:it.origem });
+    }
+  });
+  return { futuras: out, jaExistem };
+}
+
 function analisarFaturaC6(){
   if(!C6_STATE.arrayBuffer){ c6Feedback('⚠ Selecione um arquivo primeiro.','err'); return; }
   const mes = document.getElementById('c6-mes').value;
@@ -4624,6 +4878,54 @@ function analisarFaturaC6(){
     const sheetName = wb.SheetNames[0];
     const ws = wb.Sheets[sheetName];
     const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:null, raw:true});
+
+    // Layout: se o arquivo for claramente de um layout e o listbox estiver em outro, corrige e avisa.
+    let avisoLayout = '';
+    const ehMaster = impEhLayoutMaster(rows);
+    const selLay = document.getElementById('imp-layout');
+    if(selLay && ehMaster && selLay.value!=='master'){ selLay.value='master'; onImpLayout(); avisoLayout='Arquivo reconhecido como fatura <strong>Itaú Mastercard</strong> — layout ajustado. '; }
+    else if(selLay && !ehMaster && selLay.value==='master' && rows.slice(0,10).some(r=>r && r.some(c=>String(c||'').trim().toLowerCase()==='categoria'))){ selLay.value='c6'; onImpLayout(); avisoLayout='Arquivo reconhecido como fatura <strong>C6</strong> — layout ajustado. '; }
+    const lay = impLayoutAtual();
+    C6_STATE.layout = lay.id;
+    C6_STATE.meta = null;
+
+    if(lay.id==='master'){
+      const pm = impParseMaster(rows);
+      if(pm.erro){ c6Feedback('✗ '+pm.erro,'err'); btn.disabled=false; btn.textContent='Analisar arquivo'; return; }
+      let mesF = mes, anoF = ano;
+      if(pm.venc){
+        const dv = new Date(pm.venc+'T00:00:00');
+        mesF = MESES_ORD[dv.getMonth()]; anoF = dv.getFullYear();
+        document.getElementById('c6-mes').value = mesF;
+        document.getElementById('c6-ano').value = anoF;
+      }
+      const modoData = (document.getElementById('imp-data-modo')||{}).value || 'vencimento';
+      const hist = impMontarHistorico();
+      const itensM = pm.linhas.map(ln=>{
+        let desc = impLimparDescMaster(ln.descRaw);
+        if(ln.parc) desc += ` (${ln.parc[0]}/${ln.parc[1]})`;
+        const sug = impSugerirCategoria(desc, hist);
+        return {
+          mes: mesF, ano: anoF,
+          data: (modoData==='vencimento' && pm.venc) ? pm.venc : ln.dataCompra,
+          cat: sug.cat, subcat: sug.subcat, desc, forma: lay.forma,
+          valor: ln.valor, pago: 'Não', origem: lay.origem,
+          _parc: ln.parc, _dataCompra: ln.dataCompra, _catFonte: sug.fonte, _removido:false
+        };
+      });
+      if(!itensM.length){ c6Feedback('✗ Nenhum lançamento válido encontrado nesta fatura.','err'); btn.disabled=false; btn.textContent='Analisar arquivo'; return; }
+      const conf = impConfrontar(itensM, lay.forma);
+      C6_STATE.itensPendentes = itensM;
+      C6_STATE.meta = { venc: pm.venc, totalFatura: pm.totalFatura, subtotal: pm.subtotal, somaLinhas: itensM.reduce((a,b)=>a+b.valor,0), naoEncontrados: conf.naoEncontrados };
+      const msgs = [];
+      if(avisoLayout) msgs.push(avisoLayout);
+      if(pm.venc) msgs.push(`Mês de referência ajustado pelo vencimento da fatura (${mkLabel(mkOf(mesF,anoF))}).`);
+      if(pm.ignorados) msgs.push(`${pm.ignorados} linha(s) com valor zero/negativo ignorada(s).`);
+      if(msgs.length) c6Feedback('ℹ '+msgs.join(' '), ''); else document.getElementById('c6-feedback').style.display='none';
+      renderC6Tabela();
+      btn.disabled=false; btn.textContent='↻ Reanalisar arquivo';
+      return;
+    }
 
     let hIdx=-1;
     for(let i=0;i<Math.min(rows.length,10);i++){
@@ -4668,8 +4970,10 @@ function analisarFaturaC6(){
 
     if(itens.length===0){ c6Feedback('✗ Nenhum lançamento válido encontrado nesta fatura.','err'); btn.disabled=false; btn.textContent='Analisar arquivo'; return; }
 
+    const confC6 = impConfrontar(itens, lay.forma);
     C6_STATE.itensPendentes = itens;
-    if(ignorados) c6Feedback(`ℹ ${ignorados} linha(s) ignorada(s) automaticamente (estornos/valor zero ou negativo).`, '');
+    C6_STATE.meta = { somaLinhas: itens.reduce((a,b)=>a+b.valor,0), naoEncontrados: confC6.naoEncontrados };
+    if(ignorados || avisoLayout) c6Feedback(`ℹ ${avisoLayout}${ignorados?`${ignorados} linha(s) ignorada(s) automaticamente (estornos/valor zero ou negativo).`:''}`, '');
     else document.getElementById('c6-feedback').style.display='none';
 
     renderC6Tabela();
@@ -4695,12 +4999,30 @@ function renderC6Tabela(){
 
   if(visiveis.length===0){ wrap.style.display='none'; wrap.innerHTML=''; return; }
 
-  const total = visiveis.reduce((a,b)=>a+b.valor,0);
+  const BADGE = {
+    novo: `<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:var(--gd);color:var(--green);white-space:nowrap">Novo</span>`,
+    dup:  `<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:var(--bg3);color:var(--tx3);border:1px solid var(--bd2);white-space:nowrap">Já lançado</span>`,
+    susp: `<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:var(--ad);color:var(--amber);white-space:nowrap">Verificar</span>`
+  };
+  const esc = t=>String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 
   let rows = itens.map((it,i)=>{
     if(it._removido) return '';
     const catOpts = C6_CATEGORIAS_LISTA.map(c=>`<option value="${c}"${c===it.cat?' selected':''}>${c}</option>`).join('');
-    return `<tr data-idx="${i}">
+    const st = it._status || 'novo';
+    let info = '';
+    if(it._match){
+      const m = it._match;
+      info = `<div style="font-size:10px;color:${st==='susp'?'var(--amber)':'var(--tx3)'};margin-top:3px">≈ ${esc(m.desc)} · ${R(m.valor,2)} · ${mkLabel(mkOf(m.mes,m.ano))} · ${m.pago==='Sim'?'pago':'pendente'}${it._motivo?' — '+esc(it._motivo):''}</div>`;
+    } else if(it._catFonte==='padrão'){
+      info = `<div style="font-size:10px;color:var(--amber);margin-top:3px">categoria não identificada — revise</div>`;
+    } else if(it._dataCompra && it._dataCompra!==it.data){
+      info = `<div style="font-size:10px;color:var(--tx3);margin-top:3px">compra em ${it._dataCompra.split('-').reverse().join('/')}${it._catFonte?' · categoria por '+it._catFonte:''}</div>`;
+    }
+    const opac = it._incluir ? '1' : '.5';
+    return `<tr data-idx="${i}" style="opacity:${opac};border-top:1px solid var(--bd2)">
+      <td style="padding:6px 4px;text-align:center"><input type="checkbox"${it._incluir?' checked':''} onchange="impToggle(${i},this.checked)" title="Importar esta linha"></td>
+      <td style="padding:6px 4px">${BADGE[st]}</td>
       <td style="padding:6px 4px"><input type="date" value="${it.data||''}" oninput="c6Campo(${i},'data',this.value)" class="c6-cell-input" style="width:120px"></td>
       <td style="padding:6px 4px">
         <select oninput="c6CampoCat(${i},this.value)" class="c6-cell-input">${catOpts}</select>
@@ -4708,21 +5030,35 @@ function renderC6Tabela(){
       <td style="padding:6px 4px">
         <select id="c6-subcat-${i}" oninput="c6Campo(${i},'subcat',this.value)" class="c6-cell-input">${c6SubcatOptions(it.cat, it.subcat)}</select>
       </td>
-      <td style="padding:6px 4px"><input type="text" value="${(it.desc||'').replace(/"/g,'&quot;')}" oninput="c6Campo(${i},'desc',this.value)" class="c6-cell-input" style="width:100%;min-width:160px"></td>
+      <td style="padding:6px 4px"><input type="text" value="${esc(it.desc)}" oninput="c6Campo(${i},'desc',this.value)" class="c6-cell-input" style="width:100%;min-width:160px">${info}</td>
       <td style="padding:6px 4px;text-align:right"><input type="number" step="0.01" value="${it.valor}" oninput="c6Campo(${i},'valor',parseFloat(this.value)||0);c6RecalcTotal()" class="c6-cell-input" style="width:90px;text-align:right"></td>
       <td style="padding:6px 4px;text-align:center"><button onclick="c6RemoverLinha(${i})" title="Remover linha" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:14px">✕</button></td>
     </tr>`;
   }).join('');
 
+  // Conferência: total do arquivo × soma das linhas + lançamentos do sistema que não estão na fatura
+  const meta = C6_STATE.meta || {};
+  let conf = '';
+  if(meta.totalFatura!=null || meta.subtotal!=null){
+    const soma = meta.somaLinhas||0;
+    const difT = meta.totalFatura!=null ? Math.round((meta.totalFatura-soma)*100)/100 : 0;
+    conf += `<div style="font-size:11px;color:var(--tx2);margin-top:4px">Total da fatura no arquivo: <strong>${meta.totalFatura!=null?R(meta.totalFatura,2):'—'}</strong> · Soma das linhas lidas: <strong>${R(soma,2)}</strong>${difT?` · <span style="color:var(--amber)">diferença ${R(difT,2)} (lançamento fora da lista do arquivo — confira)</span>`:''}</div>`;
+  }
+  const ne = meta.naoEncontrados || [];
+  if(ne.length){
+    conf += `<details style="margin-top:8px;font-size:11px;color:var(--tx2)"><summary style="cursor:pointer;color:var(--amber)">${ne.length} lançamento(s) deste cartão em ${mkLabel(mkOf(visiveis[0].mes,visiveis[0].ano))} não aparecem na fatura</summary>
+      <div style="margin-top:6px;padding-left:10px">${ne.map(l=>`${esc(l.desc)} · ${R(l.valor,2)} · ${l.pago==='Sim'?'pago':'pendente'}`).join('<br>')}</div></details>`;
+  }
+
   wrap.style.display='block';
   wrap.innerHTML = `
-    <div style="font-size:12px;color:var(--tx2);margin:14px 0 8px" id="c6-resumo-linha">
-      <strong id="c6-count">${visiveis.length}</strong> lançamento(s) prontos para importar · Total: <strong id="c6-total">${R(total,2)}</strong>
-    </div>
-    <div style="max-height:420px;overflow:auto;border:1px solid var(--bd2);border-radius:var(--rs)">
+    <div style="font-size:12px;color:var(--tx2);margin:14px 0 4px" id="c6-resumo-linha"></div>
+    ${conf}
+    <div style="max-height:460px;overflow:auto;border:1px solid var(--bd2);border-radius:var(--rs);margin-top:8px">
       <table style="width:100%;border-collapse:collapse;font-size:12px">
         <thead style="position:sticky;top:0;background:var(--bg3);z-index:1">
           <tr style="text-align:left;color:var(--tx3);text-transform:uppercase;font-size:10px;letter-spacing:.05em">
+            <th style="padding:8px 4px;text-align:center">✓</th><th style="padding:8px 4px">Status</th>
             <th style="padding:8px 4px">Data</th><th style="padding:8px 4px">Categoria</th>
             <th style="padding:8px 4px">Subcategoria</th><th style="padding:8px 4px">Descrição</th>
             <th style="padding:8px 4px;text-align:right">Valor (R$)</th><th style="padding:8px 4px"></th>
@@ -4738,6 +5074,14 @@ function renderC6Tabela(){
       </button>
       <button onclick="resetImportC6()" class="btn-ghost" style="padding:11px 18px;font-size:13px">✕ Cancelar</button>
     </div>`;
+  c6RecalcTotal();
+}
+
+function impToggle(idx, marcado){
+  const it = C6_STATE.itensPendentes && C6_STATE.itensPendentes[idx]; if(!it) return;
+  it._incluir = !!marcado;
+  const tr = document.querySelector(`#c6-tabela-wrap tr[data-idx="${idx}"]`); if(tr) tr.style.opacity = marcado ? '1' : '.5';
+  c6RecalcTotal();
 }
 
 function c6Campo(idx, campo, valor){
@@ -4758,15 +5102,24 @@ function c6RemoverLinha(idx){
   renderC6Tabela();
 }
 function c6RecalcTotal(){
-  const visiveis = (C6_STATE.itensPendentes||[]).filter(it=>!it._removido);
-  const total = visiveis.reduce((a,b)=>a+b.valor,0);
-  const elT = document.getElementById('c6-total'); if(elT) tweenText(elT, total, v=>R(v,2));
-  const elC = document.getElementById('c6-count'); if(elC) elC.textContent = visiveis.length;
+  const todos = (C6_STATE.itensPendentes||[]).filter(it=>!it._removido);
+  const sel = todos.filter(it=>it._incluir);
+  const total = sel.reduce((a,b)=>a+(b.valor||0),0);
+  const nDup = todos.filter(it=>it._status==='dup').length, nSusp = todos.filter(it=>it._status==='susp').length;
+  const gerar = document.getElementById('imp-gerar-futuras');
+  const fut = (gerar && gerar.checked) ? impParcelasFuturas(todos) : { futuras:[], jaExistem:0 };
+  const el = document.getElementById('c6-resumo-linha'); if(!el) return;
+  el.innerHTML = `<strong>${sel.length}</strong> de ${todos.length} linha(s) selecionada(s) · Total a importar: <strong>${R(total,2)}</strong>`
+    + ` · <span style="color:var(--tx3)">${nDup} já lançada(s)</span>`
+    + (nSusp ? ` · <span style="color:var(--amber)">${nSusp} para verificar</span>` : '')
+    + (fut.futuras.length ? ` · + <strong>${fut.futuras.length}</strong> parcela(s) futura(s)` : '')
+    + (fut.jaExistem ? ` <span style="color:var(--tx3)">(${fut.jaExistem} futura(s) já existentes ignorada(s))</span>` : '');
 }
 
 async function efetivarImportC6(){
-  const itens = (C6_STATE.itensPendentes||[]).filter(it=>!it._removido);
-  if(!itens.length){ c6Feedback('⚠ Nada para importar.','err'); return; }
+  const todosPend = (C6_STATE.itensPendentes||[]).filter(it=>!it._removido);
+  const itens = todosPend.filter(it=>it._incluir);
+  if(!itens.length){ c6Feedback('⚠ Nada selecionado para importar (linhas "Já lançado" vêm desmarcadas).','err'); return; }
   for(const it of itens){
     if(!it.cat){ c6Feedback('⚠ Há linha(s) sem categoria selecionada.','err'); return; }
     if(!it.valor || it.valor<=0){ c6Feedback('⚠ Há linha(s) com valor inválido.','err'); return; }
@@ -4775,7 +5128,12 @@ async function efetivarImportC6(){
   const btn = document.getElementById('c6-btn-efetivar');
   btn.disabled=true; btn.textContent='⏳ Importando...';
 
-  const itensLimpos = itens.map(({_categoriaOriginalC6, _removido, ...rest})=>rest);
+  const lay = IMP_LAYOUTS[C6_STATE.layout] || IMP_LAYOUTS.c6;
+  const gerarFut = document.getElementById('imp-gerar-futuras');
+  const fut = (gerarFut && gerarFut.checked) ? impParcelasFuturas(todosPend) : { futuras:[], jaExistem:0 };
+  // remove campos de controle (_status, _match, _parc, ...) antes de gravar
+  const limpar = it => Object.fromEntries(Object.entries(it).filter(([k])=>!k.startsWith('_')));
+  const itensLimpos = itens.map(limpar).concat(fut.futuras);
 
   let erroSupabase=null;
   if(usuarioAtual){
@@ -4792,7 +5150,7 @@ async function efetivarImportC6(){
       if(res) res.forEach((r,i)=>{ if(itensLimpos[i]) itensLimpos[i].id = r.id; });
     }catch(e){
       erroSupabase = e.message;
-      console.error('Erro Supabase insert (fatura C6):', e);
+      console.error('Erro Supabase insert (fatura '+lay.nome+'):', e);
     }
   }
   itensLimpos.forEach(it=>{ if(!it.id) it.id = Date.now()+'-'+Math.random().toString(36).slice(2,7); });
@@ -4800,7 +5158,8 @@ async function efetivarImportC6(){
   invalidarAnosCache();
 
   if(!erroSupabase){
-    c6Feedback(`✓ ${itensLimpos.length} lançamentos da fatura C6 importados com sucesso! Confira em <strong>Lançamentos</strong>.`, 'ok');
+    const nIgn = todosPend.length - itens.length;
+    c6Feedback(`✓ ${itens.length} lançamento(s) da fatura ${lay.nome} importado(s)${fut.futuras.length?` + ${fut.futuras.length} parcela(s) futura(s)`:''}${nIgn?` · ${nIgn} linha(s) não importada(s) (já lançadas/desmarcadas)`:''}. Confira em <strong>Lançamentos</strong>.`, 'ok');
   } else {
     c6Feedback(`⚠ Importado localmente, mas houve erro ao salvar no Supabase: ${erroSupabase}. Use "↑ Salvar no Supabase" na barra lateral para reenviar.`, '');
     const btnSync = document.getElementById('btn-sync-save');
