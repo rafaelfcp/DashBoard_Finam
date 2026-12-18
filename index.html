@@ -3871,6 +3871,11 @@ function setAnoApuracao(ano){
   const pgAtiva=document.querySelector('.page.active')?.id?.replace('pg-','');
   if(pgAtiva&&PAGINAS_ANUAIS.includes(pgAtiva)) renderPage(pgAtiva);
   if(pgAtiva==='mensal' && document.getElementById('men-periodo')?.value!=='tudo') renderMensal();
+  // Lançamentos: reposiciona o mês no padrão do novo exercício (o anterior não existe mais na lista)
+  const elLanMes=document.getElementById('lan-mes');
+  if(elLanMes) elLanMes.value=getMesPadraoLan();
+  delete rendered.lancamentos;
+  if(pgAtiva==='lancamentos'){ rendered.lancamentos=true; renderLan(); renderChipsMes(); }
   atualizarSeletorExercicio();
 }
 function atualizarSeletorExercicio(){
@@ -5198,8 +5203,6 @@ function setStatus(msg,cls){
 }
 
 function populaFiltros(){
-  const mesesTodos=getMeses();
-  const optsTodos=mesesTodos.map(m=>`<option value="${m}">${mkLabel(m)}</option>`).join('');
   const meses=getMesesAno(getAnoApuracao()); // páginas anuais: recortadas ao exercício ativo
   const opts=meses.map(m=>`<option value="${m}">${mkLabel(m)}</option>`).join('');
 
@@ -5219,9 +5222,15 @@ function populaFiltros(){
   const traMes=document.getElementById('tra-mes');
   if(traMes) traMes.innerHTML='<option value="">Todos os meses</option>'+opts;
 
-  // Lançamentos — extrato bruto, fora da regra de apuração anual: mantém histórico completo
+  // Lançamentos — recortado ao exercício ativo; "Todos os meses" = todos os meses do exercício.
+  // Preserva o mês já escolhido quando ele continua existindo na lista (populaFiltros roda
+  // também após salvar/recarregar dados, não só na troca de exercício).
   const lanMes=document.getElementById('lan-mes');
-  if(lanMes) lanMes.innerHTML='<option value="">Todos os meses</option>'+optsTodos;
+  if(lanMes){
+    const lanMesAnt=lanMes.value;
+    lanMes.innerHTML=`<option value="">Todos os meses de ${getAnoApuracao()}</option>`+opts;
+    if(lanMesAnt && meses.includes(lanMesAnt)) lanMes.value=lanMesAnt;
+  }
   // Garantir que filtro de pago existe
   const lanPagoFiltro=document.getElementById('lan-pago-filtro');
   if(lanPagoFiltro && !lanPagoFiltro.value) lanPagoFiltro.value='';
@@ -9055,6 +9064,21 @@ function getMesAtualDados(){
   return melhor;
 }
 
+// Mês padrão da página Lançamentos, respeitando o exercício ativo:
+// último mês com pago=Sim DENTRO do exercício; se o exercício ainda não tem nada pago
+// (ex.: planejamento do próximo ano), cai no 1º mês do exercício.
+function getMesPadraoLan(){
+  const ano = getAnoApuracao();
+  const mesesAno = getMesesAno(ano);
+  let melhor = null;
+  DB.lancamentos.forEach(l => {
+    if(l.pago !== 'Sim') return;
+    const mk = mkOf(l.mes,l.ano);
+    if(mk && mk.startsWith(ano+'-') && (melhor===null || mk>melhor)) melhor = mk;
+  });
+  return melhor || mesesAno[0] || '';
+}
+
 // Reconstrói as opções de lan-subcat a partir da categoria selecionada em lan-cat
 // (relação pai→filho: só mostra subcategorias que de fato pertencem à categoria escolhida).
 // Sem categoria selecionada, volta à lista global de todas as subcategorias.
@@ -9080,10 +9104,10 @@ function setupLan(){
   showBody('lan');
   const elOrd = document.getElementById('lan-ord');
   if(elOrd && !elOrd.dataset.userChanged) elOrd.value = 'extrato';
-  // Filtrar mês atual por padrão — desktop e mobile
+  // Filtrar mês atual por padrão (dentro do exercício ativo) — desktop e mobile
   const elMes = document.getElementById('lan-mes');
   if(elMes && !elMes.value){
-    const m = getMesAtualDados() || getMeses().slice(-1)[0] || '';
+    const m = getMesPadraoLan();
     if(m) elMes.value = m;
   }
   renderLan();
@@ -9176,8 +9200,12 @@ function renderLan(){
   const formaFiltro = document.getElementById('lan-forma')?.value || '';
   const subcatFiltro = document.getElementById('lan-subcat')?.value || '';
 
+  const prefAno = getAnoApuracao()+'-';
+
   let lan = DB.lancamentos.filter((l,i) => {
     if(mes && !matchMes(l,mes)) return false;
+    // "Todos os meses" = todos do exercício ativo (sem competência: continua visível)
+    if(!mes){ const mk=mkOf(l.mes,l.ano); if(mk && !mk.startsWith(prefAno)) return false; }
     if(cat && l.cat !== cat) return false;
     if(subcatFiltro && l.subcat !== subcatFiltro) return false;
     if(tipo === 'despesa' && (l.cat==='Receitas'||l.cat==='Investimentos')) return false;
@@ -9334,8 +9362,10 @@ function exportarLanCSV(){
   const formaFiltro = document.getElementById('lan-forma')?.value || '';
   const busca       = (document.getElementById('lan-busca')?.value||'').toLowerCase().trim();
 
+  const prefAno = getAnoApuracao()+'-';
   const lan = DB.lancamentos.filter(l => {
     if(mes && !matchMes(l,mes)) return false;
+    if(!mes){ const mk=mkOf(l.mes,l.ano); if(mk && !mk.startsWith(prefAno)) return false; } // mesmo recorte de renderLan
     if(cat && l.cat !== cat) return false;
     if(subcat && l.subcat !== subcat) return false;
     if(tipo === 'despesa' && (l.cat==='Receitas'||l.cat==='Investimentos')) return false;
@@ -13389,7 +13419,7 @@ function renderChipsMes(){
   const isMob=window.innerWidth<=860;
   wrap.style.display=isMob?'block':'none';
   if(!isMob)return;
-  const meses=getMeses(),mesSel=document.getElementById('lan-mes')?.value||'';
+  const meses=getMesesAno(getAnoApuracao()),mesSel=document.getElementById('lan-mes')?.value||'';
   inner.innerHTML=`<button class="lan-chip-mes ${!mesSel?'ativo':''}" onclick="filtrarMesChip('')">Todos</button>`+
     meses.map(m=>`<button class="lan-chip-mes ${mesSel===m?'ativo':''}" onclick="filtrarMesChip('${m}')">${mkLabel(m)}</button>`).join('');
   setTimeout(()=>{const a=inner.querySelector('.ativo');if(a)a.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});},100);
